@@ -10,6 +10,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 from zoneinfo import ZoneInfo
+import nexus_devices
 
 BASE = os.environ.get("NEXUS_CORE_URL", "http://127.0.0.1:8123")
 CLIENT = "http://127.0.0.1:8099/"
@@ -209,6 +210,7 @@ def perform(action, data, cookie):
                 {"type": "auth/current_user"}, {"type": "get_config"}, {"type": "get_states"},
                 {"type": "config/area_registry/list"}, {"type": "config/entity_registry/list"}, {"type": "config/device_registry/list"},
                 {"type": "frontend/get_user_data", "key": "nexus"}])
+            states, entities, devices = nexus_devices.filter_snapshot(__import__(__name__), states, entities, devices)
             return {"user": user, "config": config, "states": states, "areas": areas, "entities": entities, "devices": devices, "preferences": prefs.get("value") or {}}, None
         if action == "finish":
             country, zone = validate_region(data)
@@ -285,7 +287,7 @@ def perform(action, data, cookie):
                 if type(value) not in (int, float) or not 0 <= value <= 1:
                     raise Failure("invalid")
                 payload["volume_level"] = value
+            nexus_devices.require_approved(__import__(__name__), state, entity)
             ws(state, [{"type": "call_service", "domain": domain, "service": service, "service_data": payload}])
             return {"ok": True}, None
         raise Failure("not_found", 404)
-

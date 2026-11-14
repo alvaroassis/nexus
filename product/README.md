@@ -2,6 +2,18 @@
 
 Alpha2 boot was confirmed by the owner on the Pi 5 touchscreen. Alpha3 introduced the native Nexus setup and management UI. Alpha4 replaces the floating keyboard with an integrated tablet keyboard.
 
+## Alpha7: explicit device enrollment
+
+A new Nexus home starts with an empty dashboard. The core can discover services and automatically configure integrations (notably Google Cast during onboarding), but these are only candidates in Add device. Nexus does not expose their controls until an administrator explicitly selects and confirms a device. Enrollment is scoped to one device and one integration, so adding one Cast TV cannot add the other Cast TVs or silently enable another protocol on the same TV.
+
+Pairing has three stages: connect, confirm the device, and ready. Native pairing/authorization forms remain in charge of credentials. For LG webOS the interface asks the user to select Yes/Allow on the TV. A successful config flow is followed by a readiness check and a device confirmation; failure, cancellation, or a still-loading integration grants no enrollment. Existing automatically configured devices can be selected individually from Available devices, with a playback-only explanation for Cast/DLNA. Reauthentication flows are also available.
+
+Household approvals are stored atomically in the kiosk state directory as devices.json, independently of login sessions. Snapshot filtering and control authorization both enforce them. Existing core integrations are preserved, and signing out does not lose approvals. Installing this change over an existing state starts with no Nexus approvals: choose the devices to include again rather than importing them automatically.
+
+Validation covers an automatically configured core with two TVs, protocol isolation, denied controls, cancel/failure/disconnect, delayed LG readiness, confirmation, entity rename, and session reset. Browser checks cover an empty first dashboard, selecting a candidate, rejecting/retrying LG authorization, waiting, confirming, reload, and the 800 x 480 dialog. Physical TV authorization remains an acceptance check on the owner's network.
+
+The UX follows the existing Nexus pairing dialog and the owner's request for one-at-a-time inclusion; frontend review is sufficient for this correction. The general Home Assistant frontend is unchanged, and advanced administration there remains outside the Nexus enrollment gate.
+
 ## Alpha5 experience
 
 The interface adopts the owner's 3FX palette: charcoal, gray, and amber/orange. The original 3FX image is bundled locally, displayed small beside Powered by; see BRANDING.md for its source and checksum. The old boxed header mark and floating keyboard button are removed. Onboard is no longer installed.
@@ -32,7 +44,7 @@ The UI is checked at 800 × 480, 1280 × 800 and 800 × 1280. Physical touchscre
 
 ## Build and installation
 
-Open Actions → Nexus Raspberry Pi 5 image. The workflow builds on changes to product files on dev. Download nexus-rpi5-arm64-alpha6, extract its outer ZIP, and flash the .img.xz with Raspberry Pi Imager's Use custom option. Avoid applying Imager user customization. Flashing erases the selected card; back up existing configuration first.
+Open Actions → Nexus Raspberry Pi 5 image. The workflow builds on changes to product files on dev. Download nexus-rpi5-arm64-alpha7, extract its outer ZIP, and flash the .img.xz with Raspberry Pi Imager's Use custom option. Avoid applying Imager user customization. Flashing erases the selected card; back up existing configuration first.
 
 Use a Pi 5, adequate power/cooling, and a microSD of at least 32 GB. HDMI/USB touch or supported DSI displays are supported by the underlying OS; hardware-specific calibration may still be needed.
 
@@ -64,5 +76,3 @@ The ARM64 build verifies boot files, checksums, splash payload, installed graphi
 Physical alpha6 acceptance: cold boot and Plymouth handoff; touch typing; country/timezone applied to the host; Ethernet/Wi-Fi success and failure; owner setup; restart resumes dashboard; control actual devices; audio; power-loss recovery. NEXUS-DIAGNOSTICS.txt on the boot partition remains available for troubleshooting.
 
 Upstream licenses and notices remain intact. The product uses the Home Assistant Core API internally.
-
-

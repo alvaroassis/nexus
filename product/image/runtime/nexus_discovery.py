@@ -1,7 +1,9 @@
 """Local, administrator-only device pairing through the core's config flows."""
 import math
 import re
+import secrets
 import time
+import nexus_devices
 
 CATALOG = {
     "cast": "Google Cast", "samsungtv": "Samsung TV", "webostv": "LG webOS TV",
@@ -10,7 +12,7 @@ CATALOG = {
     "shelly": "Shelly", "esphome": "ESPHome", "hue": "Philips Hue",
     "wled": "WLED", "lutron_caseta": "Lutron Caséta", "homekit_controller": "HomeKit Device",
 }
-SOURCES = {"ssdp", "zeroconf", "dhcp", "discovery", "homekit", "integration_discovery", "bluetooth", "usb", "mqtt", "esphome"}
+SOURCES = {"ssdp", "zeroconf", "dhcp", "discovery", "homekit", "integration_discovery", "bluetooth", "usb", "mqtt", "esphome", "reauth"}
 PAIRS = {}
 IDENTIFIER = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 
@@ -117,6 +119,52 @@ def checked_input(backend, current, values):
     return values
 
 
+def enrollment(backend, state, flow_id, pending, values=None):
+    candidates = [g for g in nexus_devices.inventory(backend, state)
+                  if (g["candidate_id"] == pending["candidate_id"] if pending.get("candidate_id")
+                      else g["entry_id"] == pending["entry_id"])]
+    ready = [g for g in candidates if g["ready"]]
+    output = {"flow_id": flow_id, "handler": pending.get("handler", ""), "title": pending["title"]}
+    if values is not None and values:
+        if not isinstance(values, dict) or set(values) != {"selection"}:
+            raise backend.Failure("invalid")
+        chosen = next((g for g in ready if g["candidate_id"] == values["selection"]), None)
+        if not chosen:
+            raise backend.Failure("deviceNotReady")
+        nexus_devices.approve(backend, chosen["candidate_id"])
+        PAIRS.pop(flow_id, None)
+        return output | {"type": "create_entry", "title": chosen["name"]}
+    if not ready:
+        waiting = time.time() - pending["started"] < 90
+        return output | {"type": "progress" if waiting else "form", "phase": "loading" if waiting else "not-ready",
+                         "supported": True, "fields": [], "errors": {}}
+    return output | {"type": "form", "phase": "confirm", "supported": True, "errors": {},
+                     "fields": [{"name": "selection", "kind": "select", "required": True,
+                                 "options": [{"value": g["candidate_id"], "label": g["name"]} for g in ready]}]}
+
+
+def finish_flow(backend, state, result, flow_id=None):
+    pending = PAIRS.get(flow_id, {})
+    entry_id = None
+    if result.get("type") == "create_entry":
+        entry_id = (result.get("result") or {}).get("entry_id")
+    elif result.get("type") == "abort" and result.get("reason") in ("reauth_successful", "reconfigure_successful"):
+        entry_id = pending.get("entry_id")
+    if entry_id:
+        flow_id = flow_id or result.get("flow_id") or "nexus_" + secrets.token_hex(16)
+        pending = PAIRS[flow_id] = {"session": state.get("cookie"), "expires": time.time() + 1800,
+                                   "started": time.time(), "phase": "enroll", "entry_id": entry_id,
+                                   "handler": result.get("handler", pending.get("handler", "")),
+                                   "title": str(result.get("title") or title(result.get("handler", "")))[:200]}
+        return enrollment(backend, state, flow_id, pending)
+    if result.get("type") == "create_entry":
+        # A missing entry identity must never accidentally approve another device.
+        raise backend.Failure("deviceNotReady")
+    if result.get("type") == "abort":
+        PAIRS.pop(flow_id, None)
+    return clean_flow(result)
+
+
 def perform(backend, state, action, data):
     user = backend.ws(state, [{"type": "auth/current_user"}])[0]
     if not user.get("is_admin"):
@@ -138,9 +186,22 @@ def perform(backend, state, action, data):
             domain = flow.get("handler", "")
             name = placeholders.get("name") or placeholders.get("title") or title(domain)
             found.append({"flow_id": flow["flow_id"], "handler": domain, "name": str(name)[:200], "brand": title(domain)})
-        return {"diagnostics": {"ssdp": "ssdp" in config.get("components", []), "zeroconf": "zeroconf" in config.get("components", [])}, "found": found, "configured": [{"name": e.get("title", title(e["domain"])), "brand": title(e["domain"]), "state": e.get("state")} for e in entries if e.get("source") not in ("ignore", "system")],
+        inventory = nexus_devices.inventory(backend, state)
+        found.extend({"candidate_id": g["candidate_id"], "name": g["name"], "handler": g["handler"], "brand": title(g["handler"])}
+                     for g in inventory if not g["approved"])
+        return {"diagnostics": {"ssdp": "ssdp" in config.get("components", []), "zeroconf": "zeroconf" in config.get("components", [])}, "found": found, "configured": [{"name": g["name"], "brand": title(g["handler"]), "state": g["state"]} for g in inventory if g["approved"]],
                 "catalog": [{"handler": key, "name": value} for key, value in CATALOG.items() if key in handlers]}
     flow_id = data.get("flow_id")
+    if action == "pair" and data.get("candidate_id"):
+        candidate = next((g for g in nexus_devices.inventory(backend, state)
+                          if g["candidate_id"] == data["candidate_id"] and not g["approved"]), None)
+        if not candidate:
+            raise backend.Failure("pairExpired", 404)
+        flow_id = "nexus_" + secrets.token_hex(16)
+        pending = PAIRS[flow_id] = {"session": session, "expires": now + 1800, "started": now, "phase": "enroll",
+                                   "candidate_id": candidate["candidate_id"], "entry_id": candidate["entry_id"],
+                                   "handler": candidate["handler"], "title": candidate["name"]}
+        return enrollment(backend, state, flow_id, pending)
     if action == "pair" and not flow_id:
         handler = data.get("handler")
         if handler not in CATALOG:
@@ -149,7 +210,7 @@ def perform(backend, state, action, data):
         flow_id = result.get("flow_id")
         if flow_id and result.get("type") not in ("create_entry", "abort"):
             PAIRS[flow_id] = {"session": session, "created": True, "expires": now + 1800}
-        return clean_flow(result)
+        return finish_flow(backend, state, result, flow_id)
     if not isinstance(flow_id, str) or not IDENTIFIER.fullmatch(flow_id):
         raise backend.Failure("invalid")
     pending = PAIRS.get(flow_id)
@@ -157,9 +218,21 @@ def perform(backend, state, action, data):
         flows = backend.ws(state, [{"type": "config_entries/flow/progress"}])[0]
         if not any(f["flow_id"] == flow_id and (f.get("context") or {}).get("source") in SOURCES for f in flows):
             raise backend.Failure("pairExpired", 404)
-        pending = PAIRS[flow_id] = {"session": session, "created": False, "expires": now + 1800}
+        flow = next(f for f in flows if f["flow_id"] == flow_id)
+        pending = PAIRS[flow_id] = {"session": session, "created": False, "expires": now + 1800,
+                                   "handler": flow.get("handler", ""), "entry_id": (flow.get("context") or {}).get("entry_id")}
     if not pending or pending["session"] != session:
         raise backend.Failure("pairExpired", 404)
+    if pending.get("phase") == "enroll":
+        if action == "pair-cancel":
+            PAIRS.pop(flow_id, None)
+            return {"ok": True}
+        if action not in ("pair", "pair-status", "pair-step"):
+            raise backend.Failure("not_found", 404)
+        values = data.get("values") if action == "pair-step" else None
+        if action == "pair-step" and not isinstance(values, dict):
+            raise backend.Failure("invalid")
+        return enrollment(backend, state, flow_id, pending, values)
     path = "/api/config/config_entries/flow/" + flow_id
     token = backend.access(state)
     if action == "pair-cancel":
@@ -177,7 +250,4 @@ def perform(backend, state, action, data):
     if action == "pair-step":
         values = checked_input(backend, current, data.get("values"))
         current = backend.request(path, values, token)
-    if current.get("type") in ("create_entry", "abort"):
-        PAIRS.pop(flow_id, None)
-    return clean_flow(current)
-
+    return finish_flow(backend, state, current, flow_id)

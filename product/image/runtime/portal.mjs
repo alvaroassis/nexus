@@ -94,8 +94,8 @@ function dashboard(){
  if(tab==="dashboard"&&!favorites.length)entities=entities.filter(e=>e.attributes.device_class!=="timestamp");
  if(room)entities=entities.filter(e=>areaOf(e.entity_id)===room);
  body+='<label>'+t("all")+'<select id="room"><option value="">'+t("all")+'</option>'+snapshot.areas.map(a=>'<option value="'+esc(a.area_id)+'" '+(room===a.area_id?"selected":"")+'>'+esc(a.name)+'</option>').join("")+'</select></label>';
- if(!entities.length)return body+'<section class="card"><h2>'+t("empty")+'</h2><p>'+t("emptyHelp")+'</p></section>';
- const visible=paged(entities,"devices-"+tab+"-"+room,t);
+ if(!entities.length)return body+'<section class="card"><h2>'+t("empty")+'</h2><p>'+t("emptyHelp")+'</p>'+(tab==="dashboard"&&snapshot.user.is_admin?button("discover","addDevice"):"")+'</section>';
+ const visible=paged(entities,"devices-"+tab+"-"+room,t,3);
  return body+'<div class="cards">'+visible.items.map(e=>{
  const domain=e.entity_id.split(".")[0], unavailable=["unavailable","unknown"].includes(e.state);
  let control=button("details","details","secondary",'data-entity="'+esc(e.entity_id)+'"');
@@ -124,7 +124,7 @@ async function prepare(){
    if(next.ready){state=next;if(state.authenticated&&(state.preferences?.setup||!state.user?.is_admin)){await loadDashboard();if(generation===preparing)go("dashboard")}else go(state.authenticated?"home":state.new?"account":"login");return}
   }catch{}
   if(page!=="preparing"||generation!==preparing)return;
-  $("setup-tip").textContent=t("setupTip"+(attempt%3+1));if(attempt++===15)message("slow");
+  $("setup-tip").textContent=t("setupTip"+(Math.floor(attempt/3)%3+1));document.querySelector(".preparing").style.backgroundPosition="center,"+(Math.floor(attempt/3)%3*50)+"% 35%";if(attempt++===15)message("slow");
   await new Promise(resolve=>setTimeout(resolve,2000));
  }
 }
@@ -218,7 +218,7 @@ document.addEventListener("click",e=>{
  if(action.startsWith("tab-")){tab=action.slice(4);discovering=false;render()}
  if(action==="discover"||action==="discover-refresh"){discovering=true;discovered=null;render();await refreshDiscovery()}
  if(action==="devices-back"){discovering=false;tab="devices";render()}
- if(action==="pair"){showPair(await request("/app/pair",b.dataset.flow?{flow_id:b.dataset.flow}:{handler:b.dataset.handler}))}
+ if(action==="pair"){showPair(await request("/app/pair",b.dataset.candidate?{candidate_id:b.dataset.candidate}:b.dataset.flow?{flow_id:b.dataset.flow}:{handler:b.dataset.handler}))}
  if(action==="pair-menu"){showPair(await request("/app/pair-step",{flow_id:pairStep.flow_id,values:{next_step_id:b.dataset.step}}))}
  if(action==="pair-close")await closePair();
  if(action.startsWith("edit-")){editing=true;go(action.slice(5));if(page==="network")await refreshNetwork()}
@@ -242,6 +242,7 @@ document.addEventListener("submit",e=>{
  void run(async()=>{
   if(form.id==="pair-form"){
    const values=readPairValues(form,pairStep),id=pairStep.flow_id;
+   if($("pair-feedback"))$("pair-feedback").textContent=t(pairStep.phase==="confirm"?"saving":pairStep.handler==="webostv"?"pairLgWaiting":"pairWaiting");
    form.querySelectorAll('input[type="password"]').forEach(input=>input.value="");
    showPair(await request("/app/pair-step",{flow_id:id,values}));return;
   }
@@ -301,5 +302,3 @@ setInterval(async()=>{
  try{if(discovering){await refreshDiscovery();return}await loadDashboard();if(!document.activeElement?.matches("select,input,button[data-action=control]"))render()}
  catch(e){online=false;render();if(e.message==="signIn"){snapshot=null;go("login")}else message("connectionLost")}
 },5000);
-
-

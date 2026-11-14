@@ -42,7 +42,7 @@ export function discoveryView(data,t,section="found"){
   return html+'<section class="card"><p>'+t("discoveryExplanation")+'</p><p>'+t("discoveryServices")+': SSDP '+(d.ssdp?'✓':'—')+' · mDNS '+(d.zeroconf?'✓':'—')+'</p><p>'+t("nearbyDevices")+': '+data.found.length+' · '+t("connectedIntegrations")+': '+data.configured.length+'</p><p>'+t("discoveryNetworkHelp")+'</p></section>';
  }
  const list=paged(data[section]||[],section,t,section==="catalog"?6:2);
- if(section==="found")html+=list.items.length?'<div class="cards">'+list.items.map(d=>'<article class="card discovery-card"><small>'+escape(d.brand)+'</small><h3>'+escape(d.name)+'</h3><button type="button" class="primary" data-action="pair" data-flow="'+escape(d.flow_id)+'">'+t("addDevice")+'</button></article>').join("")+'</div>':'<div class="empty-state"><h3>'+t("noNearby")+'</h3><p>'+t("noNearbyHelp")+'</p></div>';
+ if(section==="found")html+=list.items.length?'<div class="cards">'+list.items.map(d=>'<article class="card discovery-card"><small>'+escape(d.brand)+'</small><h3>'+escape(d.name)+'</h3><button type="button" class="primary" data-action="pair" '+(d.candidate_id?'data-candidate="'+escape(d.candidate_id)+'"':'data-flow="'+escape(d.flow_id)+'"')+'>'+t("addDevice")+'</button></article>').join("")+'</div>':'<div class="empty-state"><h3>'+t("noNearby")+'</h3><p>'+t("noNearbyHelp")+'</p></div>';
  if(section==="catalog")html+='<p>'+t("addByBrandHelp")+'</p><div class="brand-grid">'+list.items.map(d=>'<button type="button" data-action="pair" data-handler="'+escape(d.handler)+'">'+escape(d.name)+'</button>').join("")+'</div>';
  if(section==="configured")html+='<div class="integration-list">'+list.items.map(d=>'<div><strong>'+escape(d.name)+'</strong><span>'+escape(d.brand)+'</span><small>'+escape(d.state)+'</small></div>').join("")+'</div>';
  return html+list.footer;
@@ -53,13 +53,14 @@ const fieldLabel=(name,t)=>{
 };
 export function pairingView(step,t){
  const close='<button type="button" class="secondary" data-action="pair-close">'+t("close")+'</button>';
- let html='<div class="pair-heading"><span class="device-icon">'+icon("plus")+'</span><div><small>'+t("addDevice")+'</small><h2 id="pair-title">'+escape(step.title)+'</h2></div></div>';
+ let html='<div class="pair-heading"><span class="device-icon">'+icon("plus")+'</span><div><small>'+t(step.type==="create_entry"?"pairStageDone":step.phase==="confirm"?"pairStageConfirm":"pairStageConnect")+'</small><h2 id="pair-title">'+escape(step.title)+'</h2></div></div>';
  if(step.type==="create_entry")return html+'<p role="status" class="status good">'+t("deviceAdded")+'</p><p>'+t("deviceAddedHelp")+'</p><div class="actions">'+close+'</div>';
  if(step.type==="abort")return html+'<p role="status">'+t(["already_configured","already_in_progress"].includes(step.reason)?"alreadyAdded":"pairStopped")+'</p><div class="actions">'+close+'</div>';
- if(["progress","progress_done"].includes(step.type))return html+'<div class="loader"></div><p role="status">'+t("pairWaiting")+'</p><p>'+t("pairHelp")+'</p><div class="actions">'+close+'</div>';
+ if(["progress","progress_done"].includes(step.type))return html+'<div class="loader"></div><p role="status">'+t(step.phase==="loading"?"pairLoading":"pairWaiting")+'</p><p>'+t("pairHelp")+'</p><div class="actions">'+close+'</div>';
  if(step.type==="menu")return html+'<div class="choices">'+step.menu.map(item=>'<button type="button" data-action="pair-menu" data-step="'+escape(item.value)+'">'+escape(fieldLabel(item.value,t))+'</button>').join("")+'</div><div class="actions">'+close+'</div>';
  if(step.type!=="form"||!step.supported)return html+'<p role="status">'+t("pairUnsupported")+'</p><div class="actions">'+close+'</div>';
- html+='<p>'+t("pairHelp")+'</p>';
+ html+='<p>'+t(step.phase==="confirm"?"pairConfirmHelp":step.phase==="not-ready"?"deviceNotReady":step.handler==="webostv"?"pairLgHelp":"pairHelp")+'</p>';
+ if(step.phase==="confirm"&&["cast","dlna_dmr"].includes(step.handler))html+='<p>'+t("playbackOnlyHelp")+'</p>';
  if(Object.keys(step.errors||{}).length)html+='<p role="alert" class="status error">'+t("pairError")+'</p>';
  html+='<form id="pair-form" autocomplete="off">';
  for(const f of step.fields){
@@ -70,7 +71,7 @@ export function pairingView(step,t){
   else html+='<input name="'+name+'" type="'+(f.kind==="number"?"number":f.secret?"password":"text")+'" value="'+value+'" '+required+' '+(f.kind==="number"?['min','max'].filter(k=>f[k]!==undefined).map(k=>k+'="'+f[k]+'"').join(" ")+' step="'+(f.step??"any")+'"':'maxlength="1024" autocomplete="off" autocapitalize="none"')+'>';
   html+='</label>';
  }
- return html+'<div class="actions">'+close+'<button class="primary">'+t(step.fields.length?"next":"addDevice")+'</button></div></form>';
+ return html+'<p id="pair-feedback" role="status"></p><div class="actions">'+close+'<button class="primary">'+t(step.phase==="confirm"?"addDevice":step.phase==="not-ready"?"pairRetry":step.fields.length?"next":"pairDevice")+'</button></div></form>';
 }
 export function readPairValues(form,step){
  const data=new FormData(form),values={};
@@ -83,4 +84,3 @@ export function readPairValues(form,step){
  }
  return values;
 }
-

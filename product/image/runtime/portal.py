@@ -159,7 +159,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, {"ready": ready}); return
         if path == "/brand-3fx.png":
             self.reply(200, (ROOT / "brand-3fx.png").read_bytes(), "image/png"); return
-        if path in ("/", "/portal.mjs", "/portal.css", "/copy.mjs", "/keyboard.mjs", "/devices.mjs"):
+        if path in ("/", "/portal.mjs", "/portal.css", "/scenes.css", "/copy.mjs", "/keyboard.mjs", "/devices.mjs"):
             name = "portal.html" if path == "/" else path[1:]
             self.reply(200, (ROOT / name).read_bytes(), "text/html; charset=utf-8" if path == "/" else "text/css; charset=utf-8" if path.endswith(".css") else "text/javascript; charset=utf-8"); return
         if path == "/network":
@@ -211,4 +211,5 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     ThreadingHTTPServer(("127.0.0.1", 8099), Handler).serve_forever()
+
 

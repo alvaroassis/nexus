@@ -66,7 +66,7 @@ class DiscoveryTests(unittest.TestCase):
                 return [[entity]]
             sent.extend(commands)
             return [{}]
-        with patch.object(backend,"authenticated",return_value=self.state), patch.object(backend,"ws",side_effect=fake_ws):
+        with patch.object(backend,"authenticated",return_value=self.state), patch.object(backend,"ws",side_effect=fake_ws), patch.object(backend.nexus_devices,"require_approved"):
             backend.perform("control",{"entity_id":entity["entity_id"],"service":"volume_set","value":0.65},"cookie")
             self.assertEqual(sent[-1]["service_data"]["volume_level"],0.65)
             backend.perform("control",{"entity_id":entity["entity_id"],"service":"volume_mute","value":True},"cookie")
