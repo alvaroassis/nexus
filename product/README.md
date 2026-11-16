@@ -1,4 +1,14 @@
-# Nexus controller — Raspberry Pi 5 alpha6
+# Nexus controller - Raspberry Pi 5 alpha8
+
+## Alpha8: 10.1-inch kiosk and offline setup scenes
+
+The landscape dashboard uses three reserved columns, with at most three devices per page. One or two devices keep the same card width as three; the last page does not stretch its cards. Controls and navigation fit the compact 800 x 480 viewport as well as 1024 x 800 and 1280 x 800. The power button keeps its accessible name while using an icon to leave room for playback and mute. Touch controls retain 44-pixel targets. This is the current 10.1-inch hardware profile, not a new large-display edition.
+
+Setup now includes two locally bundled, generated lifestyle photographs (living room and kitchen), full-screen with localized feature copy. Slides change every seven seconds, can be changed manually or paused, and start paused for reduced-motion preferences. Setup completion is driven by core readiness, not by the slideshow. Reloading while the core starts shows preparation rather than blocking on the boot screen. Leaving preparation stops its slideshow timer; a late state response cannot navigate away from network settings.
+
+The photos were generated for this product in November 2026 and are illustrative; depicted screen graphics are not a promise of device compatibility. Both JPEG assets and their styles are checked in the installed image. No image download or third-party photo service is needed at runtime.
+
+Alpha7 device enrollment, LG authorization, native keyboard, discovery, volume conversion, and graphical startup are retained. The alpha8 image is built from `codex/alpha7-pairing` after validation and graphical checks, so the tested changes do not depend on moving `dev` first. Physical display, audio, and real-device acceptance remain hardware checks.
 
 Alpha2 boot was confirmed by the owner on the Pi 5 touchscreen. Alpha3 introduced the native Nexus setup and management UI. Alpha4 replaces the floating keyboard with an integrated tablet keyboard.
 
@@ -44,7 +54,7 @@ The UI is checked at 800 × 480, 1280 × 800 and 800 × 1280. Physical touchscre
 
 ## Build and installation
 
-Open Actions → Nexus Raspberry Pi 5 image. The workflow builds on changes to product files on dev. Download nexus-rpi5-arm64-alpha7, extract its outer ZIP, and flash the .img.xz with Raspberry Pi Imager's Use custom option. Avoid applying Imager user customization. Flashing erases the selected card; back up existing configuration first.
+Open Actions → Nexus Raspberry Pi 5 image. The workflow builds on changes to product files on dev. Download nexus-rpi5-arm64-alpha8, extract its outer ZIP, and flash the .img.xz with Raspberry Pi Imager's Use custom option. Avoid applying Imager user customization. Flashing erases the selected card; back up existing configuration first.
 
 Use a Pi 5, adequate power/cooling, and a microSD of at least 32 GB. HDMI/USB touch or supported DSI displays are supported by the underlying OS; hardware-specific calibration may still be needed.
 
@@ -73,6 +83,6 @@ The device interaction journey verifies touch volume conversion, power, mute, so
 
 The ARM64 build verifies boot files, checksums, splash payload, installed graphical userspace, keyboard, bundled backend and restart persistence. These tests do not emulate the Pi's firmware, KMS, physical touch or audio.
 
-Physical alpha6 acceptance: cold boot and Plymouth handoff; touch typing; country/timezone applied to the host; Ethernet/Wi-Fi success and failure; owner setup; restart resumes dashboard; control actual devices; audio; power-loss recovery. NEXUS-DIAGNOSTICS.txt on the boot partition remains available for troubleshooting.
+Physical alpha8 acceptance: cold boot and Plymouth handoff; touch typing; country/timezone applied to the host; Ethernet/Wi-Fi success and failure; owner setup; restart resumes dashboard; control actual devices; audio; power-loss recovery. NEXUS-DIAGNOSTICS.txt on the boot partition remains available for troubleshooting.
 
 Upstream licenses and notices remain intact. The product uses the Home Assistant Core API internally.

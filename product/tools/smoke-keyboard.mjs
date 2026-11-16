@@ -40,8 +40,8 @@ try{
   if(name==="/state"&&++stateCalls>1&&stateCalls<4)return route.fulfill({json:{ready:false}});
   if(fixtures[name])return route.fulfill({json:fixtures[name]});
   const file=name==="/"?"portal.html":name.slice(1);
-  if(!["portal.html","portal.css","portal.mjs","copy.mjs","keyboard.mjs","devices.mjs","brand-3fx.png"].includes(file))return route.fulfill({status:404,body:""});
-  return route.fulfill({contentType:file.endsWith(".png")?"image/png":file.endsWith(".mjs")?"text/javascript":file.endsWith(".css")?"text/css":"text/html",body:await readFile(path.join(root,file))});
+  if(!["portal.html","portal.css","scenes.css","portal.mjs","copy.mjs","keyboard.mjs","devices.mjs","brand-3fx.png","setup-living.jpg","setup-kitchen.jpg"].includes(file))return route.fulfill({status:404,body:""});
+  return route.fulfill({contentType:file.endsWith(".jpg")?"image/jpeg":file.endsWith(".png")?"image/png":file.endsWith(".mjs")?"text/javascript":file.endsWith(".css")?"text/css":"text/html",body:await readFile(path.join(root,file))});
  });
  await page.goto("http://nexus.test/");
  await page.getByRole("button",{name:"Português",exact:true}).tap();

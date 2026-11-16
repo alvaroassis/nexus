@@ -9,7 +9,7 @@ if (!copy[draft.language]) draft.language = "en";
 let page="boot", token="", regions={}, state={}, network={interfaces:[]}, snapshot=null, busy=false, flow="", room="", tab="dashboard", editing=false, online=true;
 let discoverySection="found";
 let discovered=null, discovering=false, pairStep=null, pairPoll=null;
-let preparing=0, wifiPoints=[], wifiPage=0;
+let preparing=0, wifiPoints=[], wifiPage=0, sceneTimer=null, sceneIndex=0, scenesPaused=false;
 const splashStarted=performance.now();
 const t = key => copy[draft.language][key] || copy[draft.language].invalid;
 const saveDraft = () => {try{localStorage.setItem("nexus-draft",JSON.stringify(draft))}catch{}};
@@ -28,7 +28,22 @@ async function run(fn) {
   try{await fn()}catch(e){message(e.message==="signIn"?"authFailed":e.message)}
   finally{busy=false;buttons.forEach(([b,disabled])=>{if(b.isConnected)b.disabled=disabled})}
 }
-function go(next){if(next!=="preparing")preparing++;document.body.dataset.page=next;page=next;message("");render();$("app").focus();if(!matchMedia("(prefers-reduced-motion: reduce)").matches)$("app").animate([{opacity:0,transform:"translateY(8px)"},{opacity:1,transform:"none"}],{duration:220});saveDraft()}
+function go(next){clearInterval(sceneTimer);sceneTimer=null;if(next!=="preparing")preparing++;document.body.dataset.page=next;page=next;message("");render();$("app").focus();if(next!=="preparing"&&!matchMedia("(prefers-reduced-motion: reduce)").matches)$("app").animate([{opacity:0,transform:"translateY(8px)"},{opacity:1,transform:"none"}],{duration:220});saveDraft()}
+function showScene(index){
+ sceneIndex=(index+2)%2;
+ document.querySelectorAll(".setup-scene").forEach((image,i)=>image.classList.toggle("active",i===sceneIndex));
+ if($("setup-tip"))$("setup-tip").textContent=t("setupTip"+(sceneIndex+1));
+ if($("scene-count"))$("scene-count").textContent=(sceneIndex+1)+" / 2";
+}
+function startScenes(){
+ sceneIndex=0;scenesPaused=matchMedia("(prefers-reduced-motion: reduce)").matches;
+ showScene(0);updateScenePause();
+ sceneTimer=setInterval(()=>{if(page==="preparing"&&!scenesPaused&&!document.hidden)showScene(sceneIndex+1)},7000);
+}
+function updateScenePause(){
+ const control=document.querySelector('[data-action="scene-pause"]');
+ if(control){control.textContent=t(scenesPaused?"resumeSlides":"pauseSlides");control.setAttribute("aria-pressed",String(scenesPaused))}
+}
 function regionFields(){
   const names=new Intl.DisplayNames([draft.language],{type:"region"});
   const countries=Object.keys(regions).sort((a,b)=>names.of(a).localeCompare(names.of(b),draft.language));
@@ -46,7 +61,7 @@ function render(){
  $("step-label").textContent=index>=0&&!editing?t("step")+" "+(index+1)+" / 6":"";
  let html="";
  if(page==="boot")html='<section class="splash"><h1>NEXUS</h1><div class="loader"></div><p>'+t("starting")+'</p></section>';
- if(page==="preparing")html='<section class="preparing"><h1>'+t("preparingTitle")+'</h1><div class="loader"></div><p role="status">'+t("preparingHelp")+'</p><p id="setup-tip">'+t("setupTip1")+'</p><div class="actions">'+button("network","back","secondary")+'</div></section>';
+ if(page==="preparing")html='<section class="preparing"><div class="setup-images" aria-hidden="true"><img class="setup-scene active" src="/setup-living.jpg" alt=""><img class="setup-scene" src="/setup-kitchen.jpg" alt=""></div><div class="setup-shade"></div><div class="setup-copy"><span class="eyebrow">NEXUS</span><h1>'+t("preparingTitle")+'</h1><p id="setup-tip">'+t("setupTip1")+'</p><div class="setup-progress"><div class="loader" aria-hidden="true"></div><p role="status">'+t("preparingHelp")+'</p></div><div class="scene-controls">'+button("scene-prev","back","secondary")+'<span id="scene-count">1 / 2</span>'+button("scene-next","next","secondary")+button("scene-pause","pauseSlides","secondary")+'</div></div><div class="actions">'+button("network","networkSettings","secondary")+'</div></section>';
  if(page==="language")html='<h1>'+t("language")+'</h1><p>'+t("languageHelp")+'</p><div class="choices">'+[["en","English"],["pt","Português"],["es","Español"]].map(([v,n])=>'<button class="choice" data-lang="'+v+'" aria-pressed="'+(v===draft.language)+'">'+n+'<span>'+(v===draft.language?"✓":"")+'</span></button>').join("")+'</div>'+footer(editing?"cancel":null);
  if(page==="region")html='<h1>'+t("region")+'</h1><p>'+t("regionHelp")+'</p><form id="region-form">'+regionFields()+'<div class="actions">'+button("language","back","secondary back")+'<button class="primary">'+t("next")+'</button></div></form>';
  if(page==="network"){
@@ -118,13 +133,13 @@ async function scanWifi(){
  if(page==="network"){$("networks")?.replaceChildren(...wifiPoints.map(p=>new Option(p.ssid,p.ssid)));renderWifi()}
 }
 async function prepare(){
- go("preparing");const generation=++preparing;let attempt=0;
+ go("preparing");startScenes();const generation=++preparing;let attempt=0;
  while(page==="preparing"&&generation===preparing){
   try{const next=await request("/state");if(page!=="preparing"||generation!==preparing)return;
    if(next.ready){state=next;if(state.authenticated&&(state.preferences?.setup||!state.user?.is_admin)){await loadDashboard();if(generation===preparing)go("dashboard")}else go(state.authenticated?"home":state.new?"account":"login");return}
   }catch{}
   if(page!=="preparing"||generation!==preparing)return;
-  $("setup-tip").textContent=t("setupTip"+(Math.floor(attempt/3)%3+1));document.querySelector(".preparing").style.backgroundPosition="center,"+(Math.floor(attempt/3)%3*50)+"% 35%";if(attempt++===15)message("slow");
+  if(attempt++===15)message("slow");
   await new Promise(resolve=>setTimeout(resolve,2000));
  }
 }
@@ -198,6 +213,8 @@ document.addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b||b.disabled)return;
  if(b.dataset.lang){draft.language=b.dataset.lang;saveDraft();render();return}
  const action=b.dataset.action;if(!action)return;
+ if(action==="scene-prev"||action==="scene-next"){showScene(sceneIndex+(action==="scene-next"?1:-1));return}
+ if(action==="scene-pause"){scenesPaused=!scenesPaused;updateScenePause();return}
  void run(async()=>{
 
  if(["language","region","network"].includes(action)){go(action);if(action==="network")await refreshNetwork()}
@@ -279,14 +296,11 @@ async function boot(){
  try{
   token=(await request("/session")).token;
   regions=await request("/regions");
-  for(let attempt=0;attempt<180;attempt++){
-   try{state=await request("/state");if(state.ready)break}catch{}
-   if(attempt===10)message("slow");
-   // New setup can start while the core is still loading.
-   if(attempt===0&&!localStorage.getItem("nexus-draft")){go("language");break}
-   await new Promise(r=>setTimeout(r,2000));
-  }
+  try{state=await request("/state")}catch{state={ready:false}}
+  // Keep setup responsive while the core starts, including after a reload.
+  if(!state.ready&&!localStorage.getItem("nexus-draft"))go("language");
   if(page==="boot"){
+   if(!state.ready){void prepare();return}
    if(state.authenticated&&(state.preferences?.setup||!state.user?.is_admin)){await loadDashboard();go("dashboard")}
    else if(state.authenticated)go("language");
    else if(!state.ready)void prepare();else go(state.new?"language":"login");

@@ -159,6 +159,8 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, {"ready": ready}); return
         if path == "/brand-3fx.png":
             self.reply(200, (ROOT / "brand-3fx.png").read_bytes(), "image/png"); return
+        if path in ("/setup-living.jpg", "/setup-kitchen.jpg"):
+            self.reply(200, (ROOT / path[1:]).read_bytes(), "image/jpeg"); return
         if path in ("/", "/portal.mjs", "/portal.css", "/scenes.css", "/copy.mjs", "/keyboard.mjs", "/devices.mjs"):
             name = "portal.html" if path == "/" else path[1:]
             self.reply(200, (ROOT / name).read_bytes(), "text/html; charset=utf-8" if path == "/" else "text/css; charset=utf-8" if path.endswith(".css") else "text/javascript; charset=utf-8"); return

@@ -145,7 +145,7 @@ jobs:
           name: nexus-graphical-evidence
           path: product/qa/graphical/*
   image:
-    if: github.ref == 'refs/heads/dev'
+    if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/codex/alpha7-pairing'
     needs: [validate, graphical]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 180
@@ -169,7 +169,7 @@ jobs:
       - name: Upload flashable image and checksums
         uses: actions/upload-artifact@v4
         with:
-          name: nexus-rpi5-arm64-alpha7
+          name: nexus-rpi5-arm64-alpha8
           path: product/dist/*
           if-no-files-found: error
           retention-days: 14
