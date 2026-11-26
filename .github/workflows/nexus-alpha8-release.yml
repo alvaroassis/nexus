@@ -20,9 +20,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api repos/alvaroassis/nexus/actions/runs/43875813836 > run.json
+          gh api repos/alvaroassis/nexus/actions/artifacts/14231051920 > artifact.json
           python3 - <<'PY'
           import json
           run = json.load(open("run.json"))
+          artifact = json.load(open("artifact.json"))
+          assert artifact["name"] == "nexus-rpi5-arm64-alpha8" and not artifact["expired"]
           assert run["conclusion"] == "success"
           assert run["head_sha"] == "7b2ce0d9965420f83c7aa7220acd8a8cba7a075f"
           PY
