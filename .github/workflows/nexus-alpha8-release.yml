@@ -1,0 +1,62 @@
+name: Publish tested Nexus alpha8 download
+on:
+  push:
+    branches: [dev]
+    paths: [".github/workflows/nexus-alpha8-release.yml"]
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: nexus-alpha8-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Verify the original successful build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/alvaroassis/nexus/actions/runs/43875813836 > run.json
+          python3 - <<'PY'
+          import json
+          run = json.load(open("run.json"))
+          assert run["conclusion"] == "success"
+          assert run["head_sha"] == "7b2ce0d9965420f83c7aa7220acd8a8cba7a075f"
+          PY
+      - name: Retrieve the tested image without rebuilding
+        uses: actions/download-artifact@v4
+        with:
+          name: nexus-rpi5-arm64-alpha8
+          path: image
+          run-id: 43875813836
+          github-token: ${{ github.token }}
+          repository: alvaroassis/nexus
+      - name: Verify checksum and publish download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd image
+          sha256sum -c SHA256SUMS
+          test -s VERIFICATION.txt
+          shopt -s nullglob
+          images=(*.img.xz)
+          [[ ${#images[@]} == 1 ]]
+          cat > ../release-notes.md <<'NOTES'
+          Nexus alpha8 for Raspberry Pi 5 and the 10.1-inch touchscreen.
+          
+          Three-column device cards preserve their width when fewer devices are present. Setup includes offline full-screen living-room and kitchen photographs with localized feature text.
+          
+          This is the original image from successful build 43875813836, commit 7b2ce0d9965420f83c7aa7220acd8a8cba7a075f. It has not been rebuilt. Automated interface, onboarding, graphical-session, image-content and backend restart checks passed. Physical touchscreen, audio and device acceptance remain hardware checks.
+          
+          Download the .img.xz and select it with Raspberry Pi Imager's Use custom option. SHA256SUMS and VERIFICATION.txt are included as separate assets.
+          NOTES
+          if ! gh release view nexus-alpha8 --repo alvaroassis/nexus >/dev/null 2>&1; then
+            gh release create nexus-alpha8 --repo alvaroassis/nexus --target 7b2ce0d9965420f83c7aa7220acd8a8cba7a075f --title "Nexus alpha8 — Raspberry Pi 5" --notes-file ../release-notes.md --prerelease --draft
+          fi
+          gh release upload nexus-alpha8 --repo alvaroassis/nexus "${images[0]}" SHA256SUMS VERIFICATION.txt home-assistant.digest pi-gen.commit --clobber
+          gh release edit nexus-alpha8 --repo alvaroassis/nexus --draft=false
